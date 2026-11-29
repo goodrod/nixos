@@ -10,6 +10,7 @@
   module.sound.enable = true;
   module.nvidia.enable = true;
   module.umu-runtime-watch.enable = true;
+  module.dungeoncall.enable = true;
 
   nixpkgs.config.allowUnfreePredicate =
     pkg:

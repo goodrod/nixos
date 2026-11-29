@@ -7,6 +7,7 @@
     ./gaming
     ./greetd
     ./umu-runtime-watch
+    ./dungeoncall
     ./default-applications
     ./clamav
     ./boot-loader
