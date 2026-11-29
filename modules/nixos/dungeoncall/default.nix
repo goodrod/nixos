@@ -16,6 +16,8 @@ let
       coreutils
       curl
       jq
+      lua
+      inotify-tools
     ];
     text = builtins.readFile ./watch.sh;
   };
@@ -23,17 +25,12 @@ in
 {
   options.module.dungeoncall = {
     enable = mkEnableOption ''
-      forwarding of dungeon group requests from the WoW addon DungeonCall
-      (read from WoW's chat log) to a Discord webhook'';
-    channel = mkOption {
+      posting of dungeon group requests from the WoW addon DungeonCall (read
+      from its SavedVariables) to a Discord webhook'';
+    savedVariables = mkOption {
       type = types.str;
-      default = "DungeonCallW1337";
-      description = "In-game channel the addon posts to; must match DungeonCallDB.channel.";
-    };
-    chatLog = mkOption {
-      type = types.str;
-      default = "${home}/Games/battlenet/drive_c/Program Files (x86)/World of Warcraft/_forever_/Logs/WoWChatLog.txt";
-      description = "WoW chat log the addon turns on.";
+      default = "${home}/Games/battlenet/drive_c/Program Files (x86)/World of Warcraft/_forever_/WTF/Account/WARTIX1337/SavedVariables/DungeonCall.lua";
+      description = "The addon's SavedVariables file; WoW rewrites it on every UI reload.";
     };
     webhookFile = mkOption {
       type = types.str;
@@ -44,17 +41,18 @@ in
 
   config = mkIf settings.enable {
     systemd.services.dungeoncall = {
-      description = "Forward WoW DungeonCall requests to Discord";
+      description = "Post WoW DungeonCall requests to Discord";
       wantedBy = [ "multi-user.target" ];
       wants = [ "network-online.target" ];
       after = [ "network-online.target" ];
       environment = {
-        LOG = settings.chatLog;
+        SAVED_VARIABLES = settings.savedVariables;
         WEBHOOK_FILE = settings.webhookFile;
-        CHANNEL = settings.channel;
+        READER = "${./read-outbox.lua}";
       };
       serviceConfig = {
         User = user;
+        StateDirectory = "dungeoncall";
         ExecStart = "${watch}/bin/dungeoncall-watch";
         Restart = "always";
         RestartSec = 10;

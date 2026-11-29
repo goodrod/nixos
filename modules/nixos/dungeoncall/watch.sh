@@ -1,39 +1,45 @@
-# Forwards DungeonCall requests from WoW's chat log to a Discord webhook.
-# The WoW addon DungeonCall posts
-#   [DungeonCall] <dungeon> :: need <roles> :: <level> <class> :: <note>
-# into a private channel and turns chat logging on; this tails the log and
-# posts each request. LOG, WEBHOOK_FILE and CHANNEL come from the unit.
+# Posts new DungeonCall requests to a Discord webhook. The WoW addon adds each
+# request to DungeonCallDB.outbox and reloads the UI, which writes its
+# SavedVariables file at once; this waits for that file to change and posts
+# every entry newer than the last one posted. (WoW's chat log was tried first:
+# it is buffered and not written out as messages arrive.)
+# SAVED_VARIABLES, WEBHOOK_FILE, READER and STATE_DIRECTORY come from the unit.
 hook="$(cat "$WEBHOOK_FILE")"
-last=""
-lastAt=0
-re='\[[0-9]+\. ([^]]+)\] ([^:]+): \[DungeonCall\] (.*)$'
+state="$STATE_DIRECTORY/last-posted"
+dir="$(dirname "$SAVED_VARIABLES")"
+file="$(basename "$SAVED_VARIABLES")"
 
-tail -n0 -F "$LOG" 2>/dev/null | while IFS= read -r line; do
-  line="${line%$'\r'}"
-  [[ "$line" == *"[DungeonCall]"* ]] || continue
-  # e.g. "11/29/2026 11:20:01.123  [5. DungeonCallW1337] Legendary-Eagle: [DungeonCall] ..."
-  [[ "$line" =~ $re ]] || continue
-  chan="${BASH_REMATCH[1]}"
-  who="${BASH_REMATCH[2]}"
-  body="${BASH_REMATCH[3]}"
-  [[ "${chan,,}" == "${CHANNEL,,}" ]] || continue
+newest() { lua "$READER" "$SAVED_VARIABLES" 0 | cut -d $'\x1f' -f1 | sort -n | tail -n1; }
 
-  now=$(date +%s)
-  key="$who|$body"
-  if [[ "$key" == "$last" && $((now - lastAt)) -lt 120 ]]; then continue; fi
-  last="$key"
-  lastAt=$now
+# First start: don't post whatever is already in the outbox.
+if [[ ! -f "$state" ]]; then
+  if [[ -f "$SAVED_VARIABLES" ]]; then newest >"$state"; fi
+  [[ -s "$state" ]] || echo 0 >"$state"
+fi
 
-  where="" needs="" whois="" note=""
-  IFS=$'\x1f' read -r where needs whois note <<<"${body// :: /$'\x1f'}" || true
-  msg="**${who}**"
-  if [[ -n "$whois" ]]; then msg+=" (level ${whois})"; fi
-  msg+=" is looking for a group: **${where}**"
-  if [[ -n "$needs" ]]; then msg+=" - ${needs^}"; fi
-  if [[ -n "$note" ]]; then msg+=$'\n> '"${note}"; fi
+post_new() {
+  local last id who where needs whois note msg payload code
+  last="$(cat "$state")"
+  while IFS=$'\x1f' read -r id who where needs whois note; do
+    msg="**${who}**"
+    if [[ -n "$whois" ]]; then msg+=" (level ${whois})"; fi
+    msg+=" is looking for a group: **${where}**"
+    if [[ -n "$needs" ]]; then msg+=" - ${needs^}"; fi
+    if [[ -n "$note" ]]; then msg+=$'\n> '"${note}"; fi
+    payload=$(jq -n --arg c "$msg" '{username: "DungeonCall", content: $c, allowed_mentions: {parse: []}}')
+    code=$(curl -sS -o /dev/null -w '%{http_code}' -A dungeoncall-watch \
+      -H 'Content-Type: application/json' -d "$payload" "$hook") || code="failed"
+    if [[ "$code" != 2?? ]]; then
+      echo "post failed ($code), will retry on the next save: $msg"
+      return
+    fi
+    echo "posted: $msg"
+    echo "$id" >"$state"
+  done < <(lua "$READER" "$SAVED_VARIABLES" "$last" | sort -n -t $'\x1f' -k1,1)
+}
 
-  payload=$(jq -n --arg c "$msg" '{username: "DungeonCall", content: $c, allowed_mentions: {parse: []}}')
-  code=$(curl -sS -o /dev/null -w '%{http_code}' -A dungeoncall-watch \
-    -H 'Content-Type: application/json' -d "$payload" "$hook") || code="failed"
-  echo "posted ($code): $msg"
+mkdir -p "$dir"
+post_new
+inotifywait -m -q -e close_write -e moved_to --format '%f' "$dir" | while IFS= read -r changed; do
+  if [[ "$changed" == "$file" ]]; then post_new; fi
 done
