@@ -18,14 +18,10 @@ if [[ ! -f "$state" ]]; then
 fi
 
 post_new() {
-  local last id who where needs whois note msg payload code
+  local last id msg payload code
   last="$(cat "$state")"
-  while IFS=$'\x1f' read -r id who where needs whois note; do
-    msg="**${who}**"
-    if [[ -n "$whois" ]]; then msg+=" (level ${whois})"; fi
-    msg+=" is looking for a group: **${where}**"
-    if [[ -n "$needs" ]]; then msg+=" - ${needs^}"; fi
-    if [[ -n "$note" ]]; then msg+=$'\n> '"${note}"; fi
+  while IFS=$'\x1f' read -r id msg; do
+    msg="${msg//$'\x1e'/$'\n'}"
     payload=$(jq -n --arg c "$msg" '{username: "DungeonCall", content: $c, allowed_mentions: {parse: []}}')
     code=$(curl -sS -o /dev/null -w '%{http_code}' -A dungeoncall-watch \
       -H 'Content-Type: application/json' -d "$payload" "$hook") || code="failed"
