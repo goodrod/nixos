@@ -19,6 +19,7 @@ let
       lua
       inotify-tools
       procps
+      util-linux
     ];
     text = builtins.readFile ./watch.sh;
   };
@@ -32,6 +33,11 @@ in
       type = types.str;
       default = "${home}/Games/battlenet/drive_c/Program Files (x86)/World of Warcraft/_forever_/WTF/Account/WARTIX1337/SavedVariables/DungeonCall.lua";
       description = "The addon's SavedVariables file; WoW rewrites it on every UI reload.";
+    };
+    addonDir = mkOption {
+      type = types.str;
+      default = "${home}/Games/battlenet/drive_c/Program Files (x86)/World of Warcraft/_forever_/Interface/AddOns/DungeonCall";
+      description = "The installed addon; its Board.lua (dungeon list, merge rule, board drawing) is shared with this service.";
     };
     webhookFile = mkOption {
       type = types.str;
@@ -49,8 +55,8 @@ in
       environment = {
         SAVED_VARIABLES = settings.savedVariables;
         WEBHOOK_FILE = settings.webhookFile;
-        READER = "${./read-board.lua}";
-        MERGER = "${./merge-state.lua}";
+        PACT = "${./pact.lua}";
+        BOARD_LUA = "${settings.addonDir}/Board.lua";
       };
       serviceConfig = {
         User = user;
