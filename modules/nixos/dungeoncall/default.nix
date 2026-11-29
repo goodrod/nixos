@@ -18,6 +18,7 @@ let
       jq
       lua
       inotify-tools
+      procps
     ];
     text = builtins.readFile ./watch.sh;
   };
@@ -49,6 +50,7 @@ in
         SAVED_VARIABLES = settings.savedVariables;
         WEBHOOK_FILE = settings.webhookFile;
         READER = "${./read-board.lua}";
+        MERGER = "${./merge-state.lua}";
       };
       serviceConfig = {
         User = user;
