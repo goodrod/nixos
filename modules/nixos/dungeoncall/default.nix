@@ -41,7 +41,7 @@ in
     };
     boardMessageId = mkOption {
       type = types.str;
-      default = "1576604323243102381";
+      default = "1576620229067411476";
       description = "The group's shared board message. Scripts edit it and never post their own board.";
     };
     webhookFile = mkOption {
