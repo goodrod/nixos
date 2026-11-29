@@ -48,7 +48,7 @@ in
       environment = {
         SAVED_VARIABLES = settings.savedVariables;
         WEBHOOK_FILE = settings.webhookFile;
-        READER = "${./read-outbox.lua}";
+        READER = "${./read-board.lua}";
       };
       serviceConfig = {
         User = user;

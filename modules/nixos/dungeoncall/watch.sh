@@ -1,41 +1,56 @@
-# Posts new DungeonCall requests to a Discord webhook. The WoW addon adds each
-# request to DungeonCallDB.outbox and reloads the UI, which writes its
-# SavedVariables file at once; this waits for that file to change and posts
-# every entry newer than the last one posted. (WoW's chat log was tried first:
-# it is buffered and not written out as messages arrive.)
+# Keeps one Discord message, the DungeonCall pact board, up to date. The WoW
+# addon renders the board into DungeonCallDB.board; WoW writes its
+# SavedVariables on every UI reload and logout. This waits for that file to
+# change, posts the board once and from then on edits that same message.
+# (WoW's chat log was tried first: it is buffered, not written as you play.)
 # SAVED_VARIABLES, WEBHOOK_FILE, READER and STATE_DIRECTORY come from the unit.
 hook="$(cat "$WEBHOOK_FILE")"
-state="$STATE_DIRECTORY/last-posted"
+revFile="$STATE_DIRECTORY/board-rev"
+idFile="$STATE_DIRECTORY/board-message-id"
 dir="$(dirname "$SAVED_VARIABLES")"
 file="$(basename "$SAVED_VARIABLES")"
 
-newest() { lua "$READER" "$SAVED_VARIABLES" 0 | cut -d $'\x1f' -f1 | sort -n | tail -n1; }
+send() { # method url payload -> prints "<http code> <message id>"
+  local out code
+  out=$(curl -sS -w '\n%{http_code}' -A dungeoncall-watch -H 'Content-Type: application/json' \
+    -X "$1" -d "$3" "$2") || { echo "failed"; return; }
+  code="${out##*$'\n'}"
+  echo "$code $(jq -r '.id // empty' <<<"${out%$'\n'*}" 2>/dev/null)"
+}
 
-# First start: don't post whatever is already in the outbox.
-if [[ ! -f "$state" ]]; then
-  if [[ -f "$SAVED_VARIABLES" ]]; then newest >"$state"; fi
-  [[ -s "$state" ]] || echo 0 >"$state"
-fi
+update() {
+  local line rev text last payload result code id
+  line="$(lua "$READER" "$SAVED_VARIABLES")"
+  [[ -n "$line" ]] || return 0
+  rev="${line%%$'\x1f'*}"
+  text="${line#*$'\x1f'}"
+  text="${text//$'\x1e'/$'\n'}"
+  last="$(cat "$revFile" 2>/dev/null || echo 0)"
+  ((rev > last)) || return 0
+  payload=$(jq -n --arg c "$text" '{username: "DungeonCall", content: $c, allowed_mentions: {parse: []}}')
 
-post_new() {
-  local last id msg payload code
-  last="$(cat "$state")"
-  while IFS=$'\x1f' read -r id msg; do
-    msg="${msg//$'\x1e'/$'\n'}"
-    payload=$(jq -n --arg c "$msg" '{username: "DungeonCall", content: $c, allowed_mentions: {parse: []}}')
-    code=$(curl -sS -o /dev/null -w '%{http_code}' -A dungeoncall-watch \
-      -H 'Content-Type: application/json' -d "$payload" "$hook") || code="failed"
-    if [[ "$code" != 2?? ]]; then
-      echo "post failed ($code), will retry on the next save: $msg"
-      return
-    fi
-    echo "posted: $msg"
-    echo "$id" >"$state"
-  done < <(lua "$READER" "$SAVED_VARIABLES" "$last" | sort -n -t $'\x1f' -k1,1)
+  result="failed"
+  if [[ -s "$idFile" ]]; then
+    result=$(send PATCH "$hook/messages/$(cat "$idFile")" "$payload")
+    # the message was deleted in Discord: start a new one
+    if [[ "$result" == 404* ]]; then rm -f "$idFile"; fi
+  fi
+  if [[ ! -s "$idFile" ]]; then
+    result=$(send POST "$hook?wait=true" "$payload")
+    read -r code id <<<"$result"
+    if [[ "$code" == 2?? && -n "${id:-}" ]]; then echo "$id" >"$idFile"; fi
+  fi
+  read -r code _ <<<"$result"
+  if [[ "$code" != 2?? ]]; then
+    echo "board update failed ($result), will retry on the next save"
+    return 0
+  fi
+  echo "$rev" >"$revFile"
+  echo "board updated (rev $rev, message $(cat "$idFile"))"
 }
 
 mkdir -p "$dir"
-post_new
+update
 inotifywait -m -q -e close_write -e moved_to --format '%f' "$dir" | while IFS= read -r changed; do
-  if [[ "$changed" == "$file" ]]; then post_new; fi
+  if [[ "$changed" == "$file" ]]; then update; fi
 done
