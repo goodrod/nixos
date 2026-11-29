@@ -18,8 +18,9 @@
 # the SavedVariables, so the addon knows what friends did while you were offline.
 # Never while WoW runs: WoW loads the file at login and overwrites it on logout.
 #
-# SAVED_VARIABLES, WEBHOOK_FILE, PACT (pact.lua), BOARD_LUA (the addon's Board.lua)
-# and STATE_DIRECTORY come from the unit.
+# SAVED_VARIABLES, WEBHOOK_FILE, PACT (pact.lua), BOARD_LUA (the addon's Board.lua),
+# BOARD_MESSAGE_ID (the group's board; without it the first script posts one) and
+# STATE_DIRECTORY come from the unit.
 hook="$(cat "$WEBHOOK_FILE")"
 revFile="$STATE_DIRECTORY/board-rev"
 idFile="$STATE_DIRECTORY/board-message-id"
@@ -33,10 +34,12 @@ export BOARD_LUA
 
 pact() { lua "$PACT" "$@"; }
 
-boardMessage() { # the shared board, else the one we posted ourselves
+boardMessage() { # the board: synced in game, else configured, else one we posted ourselves
   local shared
   shared="$(pact rev "$SAVED_VARIABLES" | cut -f2)"
-  if [[ -n "$shared" ]]; then echo "$shared"; elif [[ -s "$idFile" ]]; then cat "$idFile"; fi
+  if [[ -n "$shared" ]]; then echo "$shared"
+  elif [[ -n "${BOARD_MESSAGE_ID:-}" ]]; then echo "$BOARD_MESSAGE_ID"
+  elif [[ -s "$idFile" ]]; then cat "$idFile"; fi
 }
 
 fetchState() { # message id, work dir -> writes <dir>/remote.json (empty state if none); returns 1 on HTTP failure
@@ -64,6 +67,8 @@ update() { (flock 9 && update_locked "$@") 9>"$tmp/update.lock"; }
 update_locked() { # optional "force": rewrite even if the addon's board did not change
   local rev shared last msg attempt result code id
   IFS=$'\t' read -r rev shared <<<"$(pact rev "$SAVED_VARIABLES")"
+  # a configured board counts as shared: never post a second one
+  if [[ -z "$shared" && -n "${BOARD_MESSAGE_ID:-}" ]]; then shared="$BOARD_MESSAGE_ID"; fi
   last="$(cat "$revFile" 2>/dev/null || echo 0)"
   if [[ "${1:-}" != force ]] && ! ((rev > last)); then return 0; fi
   pact state "$SAVED_VARIABLES" >"$tmp/local.json"

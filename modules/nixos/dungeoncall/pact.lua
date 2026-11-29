@@ -99,13 +99,15 @@ local function enc(v)
   return "{" .. table.concat(out, ",") .. "}"
 end
 
--- state <-> JSON shape (plan.set as an id list)
+-- state <-> JSON shape: plan = {"items": {"<id>": {"on": bool, "at": n}}} (v2);
+-- v1 JSON had plan = {"rev": n, "ids": [...]} and is still read.
 local function toJson(st)
-  local ids = {}
-  for id in pairs(st.plan and st.plan.set or {}) do ids[#ids + 1] = id end
-  table.sort(ids)
-  local idsJson = #ids > 0 and enc(ids) or "[]"
-  local parts = { '"v":1', ('"plan":{"rev":%d,"ids":%s}'):format(st.plan and st.plan.rev or 0, idsJson),
+  local items = {}
+  for id, it in pairs(B.planItems(st.plan)) do
+    items[#items + 1] = ('"%d":{"on":%s,"at":%d}'):format(id, it.on and "true" or "false", it.at)
+  end
+  table.sort(items)
+  local parts = { '"v":2', '"plan":{"items":{' .. table.concat(items, ",") .. "}}",
     '"roster":' .. (next(st.roster or {}) and enc(st.roster) or "{}") }
   if st.lastEvent then parts[#parts + 1] = '"lastEvent":' .. enc(st.lastEvent) end
   if st.boardId then parts[#parts + 1] = '"boardId":' .. enc(st.boardId) end
@@ -120,8 +122,12 @@ local function fromJson(path)
   local st = {}
   local set = {}
   if type(j.plan) == "table" then
-    for _, id in ipairs(type(j.plan.ids) == "table" and j.plan.ids or {}) do set[id] = true end
-    B.merge(st, { plan = { rev = j.plan.rev, set = set } })
+    if type(j.plan.items) == "table" then
+      B.merge(st, { plan = { v = 3, items = j.plan.items } }) -- planItems turns the string keys into numbers
+    else
+      for _, id in ipairs(type(j.plan.ids) == "table" and j.plan.ids or {}) do set[id] = true end
+      B.merge(st, { plan = { rev = j.plan.rev, set = set } })
+    end
   end
   B.merge(st, { roster = j.roster, lastEvent = j.lastEvent, boardId = j.boardId })
   return st
@@ -173,7 +179,7 @@ elseif cmd == "into" then
   local db = loadSV(arg[2])
   local st = stateOf(db)
   if not B.merge(st, fromJson(arg[3])) then return end
-  db.plan = { rev = st.plan and st.plan.rev or 0, set = st.plan and st.plan.set or {}, v = 2 }
+  db.plan = { v = 3, items = B.planItems(st.plan) }
   db.roster, db.lastEvent, db.boardId = st.roster, st.lastEvent, st.boardId
   io.write("\nDungeonCallDB = ", ser(db, ""), "\n")
 else

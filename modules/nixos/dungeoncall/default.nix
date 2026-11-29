@@ -39,6 +39,11 @@ in
       default = "${home}/Games/battlenet/drive_c/Program Files (x86)/World of Warcraft/_forever_/Interface/AddOns/DungeonCall";
       description = "The installed addon; its Board.lua (dungeon list, merge rule, board drawing) is shared with this service.";
     };
+    boardMessageId = mkOption {
+      type = types.str;
+      default = "1576604323243102381";
+      description = "The group's shared board message. Scripts edit it and never post their own board.";
+    };
     webhookFile = mkOption {
       type = types.str;
       default = "${home}/.config/dungeoncall/webhook";
@@ -57,6 +62,7 @@ in
         WEBHOOK_FILE = settings.webhookFile;
         PACT = "${./pact.lua}";
         BOARD_LUA = "${settings.addonDir}/Board.lua";
+        BOARD_MESSAGE_ID = settings.boardMessageId;
       };
       serviceConfig = {
         User = user;
