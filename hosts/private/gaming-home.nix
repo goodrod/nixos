@@ -115,6 +115,7 @@
     };
   };
   module.quickshell.enable = true;
+  module.timer.enable = true;
   module.swaync.enable = false;
   module.dunst.enable = false;
   module.hyprpaper.enable = true;
