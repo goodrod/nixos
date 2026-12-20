@@ -47,13 +47,37 @@
         return id ~= nil and id ~= "" and id ~= "0"
       end
 
+      local function xy(v)
+        if type(v) ~= "table" then return 0, 0 end
+        return v.x or v[1] or 0, v.y or v[2] or 0
+      end
+
+      -- Battle.net's tray menu is a small floating window titled
+      -- "Battle.net" that refuses keyboard focus, and Wine never sees
+      -- clicks on Wayland windows, so it neither closes on Escape nor on
+      -- an outside click. Track it and close it (WM_DELETE_WINDOW, which it
+      -- supports, so Battle.net itself is not killed) when focus moves on.
+      local bnetMenu = nil
+
+      hl.on("window.active", function(w)
+        if bnetMenu == nil then return end
+        if w ~= nil and w.address == bnetMenu then return end
+        local menu = bnetMenu
+        bnetMenu = nil
+        hl.dispatch(hl.dsp.window.close({ window = "address:" .. menu }))
+      end)
+
+      hl.on("window.close", function(w)
+        if w ~= nil and w.address == bnetMenu then bnetMenu = nil end
+      end)
+
       hl.on("window.open", function(w)
         if w == nil or w.class == nil or w.class == "steam" then return end
-        -- Battle.net's tray menu is its own floating window titled
-        -- "Battle.net", so the launchers rule sent it to workspace 30, out
-        -- of sight. Floating Battle.net windows open on the workspace shown
-        -- on the monitor under the cursor (where the tray was clicked; with
-        -- follow_mouse off, the focused monitor can be another one).
+        -- The launchers rule matches the title and sent Battle.net popups
+        -- to workspace 30, out of sight. Floating Battle.net windows open
+        -- on the workspace shown on the monitor under the cursor (where the
+        -- tray was clicked; with follow_mouse off, the focused monitor can
+        -- be another one), below the bar.
         if w.class == "steam_app_battlenet" and w.floating then
           local mon = hl.get_monitor_at_cursor()
           local ws = mon and hl.get_active_workspace(mon) or hl.get_active_workspace()
@@ -61,6 +85,17 @@
           if ws ~= nil and (w.workspace == nil or w.workspace.id ~= ws.id) then
             hl.dispatch(hl.dsp.window.move({ window = target, workspace = ws.id }))
           end
+          if mon ~= nil then
+            local mx, my = xy(mon.position)
+            local top = (type(mon.reserved) == "table" and mon.reserved.top) or 0
+            local x, y = xy(w.at)
+            local minY = my + top + 4
+            if y < minY then
+              hl.dispatch(hl.dsp.window.move({ window = target, x = math.max(x, mx), y = minY }))
+            end
+          end
+          local width = xy(w.size)
+          if width < 400 then bnetMenu = w.address end
           hl.dispatch(hl.dsp.focus({ window = target }))
           return
         end
