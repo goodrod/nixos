@@ -1,22 +1,8 @@
 {
-  lib,
   pkgs,
   ...
 }: {
   module.navi.enable = true;
-  # The monitors module emits only mode/position/scale, so re-declare HDMI-A-1
-  # with transform=1 (90° clockwise). mkAfter makes this hl.monitor call win.
-  # Portrait: scroll vertically so every window spans the full width.
-  module.hyprland.luaConfig = lib.mkAfter ''
-    hl.monitor({
-      output = "HDMI-A-1",
-      mode = "preferred",
-      position = "2560x0",
-      scale = 1.0,
-      transform = 1,
-    })
-    hl.workspace_rule({ workspace = "m[HDMI-A-1]", layout_opts = { direction = "down" } })
-  '';
   module.hyprland = {
     enable = true;
     autostart-from-tty = true;
@@ -35,7 +21,6 @@
     };
     monitors.right = {
       name = "HDMI-A-1";
-      # rotated 90° clockwise (portrait), see luaConfig below
       settings = "preferred,2560x0,1.0";
       workspace = 30;
       focusKey = "F5";
