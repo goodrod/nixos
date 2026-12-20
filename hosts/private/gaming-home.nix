@@ -51,9 +51,12 @@
         if w == nil or w.class == nil or w.class == "steam" then return end
         -- Battle.net's tray menu is its own floating window titled
         -- "Battle.net", so the launchers rule sent it to workspace 30, out
-        -- of sight. Floating Battle.net windows open where you are instead.
+        -- of sight. Floating Battle.net windows open on the workspace shown
+        -- on the monitor under the cursor (where the tray was clicked; with
+        -- follow_mouse off, the focused monitor can be another one).
         if w.class == "steam_app_battlenet" and w.floating then
-          local ws = hl.get_active_workspace()
+          local mon = hl.get_monitor_at_cursor()
+          local ws = mon and hl.get_active_workspace(mon) or hl.get_active_workspace()
           local target = "address:" .. w.address
           if ws ~= nil and (w.workspace == nil or w.workspace.id ~= ws.id) then
             hl.dispatch(hl.dsp.window.move({ window = target, workspace = ws.id }))
