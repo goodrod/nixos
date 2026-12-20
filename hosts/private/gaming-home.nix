@@ -32,7 +32,8 @@
       "discord"
     ];
     luaConfig = lib.mkAfter ''
-      hl.config({ input = { follow_mouse = 0 } })
+      -- Hovering another monitor must not move focus there.
+      hl.config({ input = { follow_mouse = 0 }, misc = { mouse_move_focuses_monitor = false } })
 
       hl.bind(mainMod .. " + E", hl.dsp.exec_cmd("nautilus --new-window"), { description = "File manager" })
 

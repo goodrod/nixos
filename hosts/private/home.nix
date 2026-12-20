@@ -1,8 +1,13 @@
 {
+  lib,
   pkgs,
   ...
 }: {
   module.navi.enable = true;
+  # Hovering another monitor must not move focus there.
+  module.hyprland.luaConfig = lib.mkAfter ''
+    hl.config({ misc = { mouse_move_focuses_monitor = false } })
+  '';
   module.hyprland = {
     enable = true;
     autostart-from-tty = true;
