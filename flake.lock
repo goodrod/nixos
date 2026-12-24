@@ -175,11 +175,11 @@
         "nvim": "nvim"
       },
       "locked": {
-        "lastModified": 1798108809,
-        "narHash": "sha256-kx/pFuNahRjWbZBn6ekWa/I0lFdMQD/JtweKUn0rEbs=",
+        "lastModified": 1798110481,
+        "narHash": "sha256-fcJmBFmDt8RG1sgEU9fZxYUUWl5Zn7S52IOADBvaSLE=",
         "owner": "goodrod",
         "repo": "home-flake",
-        "rev": "9f9ec8fc52aa25ad8d6cb288527024b0f1287c88",
+        "rev": "c2532a7f9f1313ffb6980fbf9ff4d54a343bc35f",
         "type": "github"
       },
       "original": {
