@@ -23,6 +23,7 @@
     keys = {
       screenshot = "P";
       screenshotMonitor = "SHIFT + P";
+      screenshotMenu = "CTRL + P";
       promote = null;
       record = "R";
       exit = "SHIFT + Delete";
